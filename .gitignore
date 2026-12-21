@@ -10,3 +10,11 @@ dist/
 screenshots/
 versions/
 attachments/
+
+# Xcode
+ios/**/xcuserdata/
+ios/**/DerivedData/
+ios/**/*.xcuserstate
+*.xcuserstate
+xcuserdata/
+DerivedData/
