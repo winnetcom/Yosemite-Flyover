@@ -105,6 +105,17 @@
       "ground": 2107.4
     },
     {
+      "id": "halfdomeview",
+      "name": "Half Dome View",
+      "x": -800,
+      "z": -4200,
+      "hover": 1493,
+      "lookX": -1211.3,
+      "lookZ": -5871.0,
+      "lookY": 2550,
+      "ground": 1306.6
+    },
+    {
       "id": "halfdome",
       "name": "Half Dome",
       "x": -955.7,
