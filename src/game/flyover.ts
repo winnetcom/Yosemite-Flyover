@@ -1043,6 +1043,268 @@ function addMirrorLake(scene: THREE.Scene): void {
   scene.add(mesh);
 }
 
+/** Glacier Point overlook, structures, rim road, and valley approach trails. */
+function addGlacierPoint(scene: THREE.Scene): void {
+  const wall = (w: number, h: number, d: number) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    g.translate(0, h / 2, 0);
+    return g;
+  };
+  const seatY = (x: number, z: number) => terrainHeight(x, z);
+  const cornerMin = (x: number, z: number, w: number, d: number, yaw: number) => {
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    let min = seatY(x, z);
+    for (const [lx, lz] of [
+      [-w * 0.5, -d * 0.5],
+      [w * 0.5, -d * 0.5],
+      [-w * 0.5, d * 0.5],
+      [w * 0.5, d * 0.5],
+    ] as const) {
+      const wx = x + lx * c - lz * s;
+      const wz = z + lx * s + lz * c;
+      min = Math.min(min, seatY(wx, wz));
+    }
+    return min;
+  };
+  const placeBuilding = (
+    x: number,
+    z: number,
+    yaw: number,
+    bodyW: number,
+    bodyH: number,
+    bodyD: number,
+    bodyColor: number,
+    roofW: number,
+    roofH: number,
+    roofD: number,
+    roofColor: number,
+    stoneColor: number,
+  ) => {
+    const floor = seatY(x, z) + 0.55;
+    const base = cornerMin(x, z, bodyW + 2.4, bodyD + 2.4, yaw);
+    // Cap plinth so cliff-edge sites get a short foundation instead of a tower.
+    const plinthH = clamp(floor - base + 0.4, 1.2, 4.5);
+    const plinth = new THREE.Mesh(
+      wall(bodyW + 2.2, plinthH, bodyD + 2.2),
+      new THREE.MeshLambertMaterial({ color: stoneColor }),
+    );
+    plinth.position.set(x, floor - plinthH + 0.05, z);
+    plinth.rotation.y = yaw;
+    const body = new THREE.Mesh(wall(bodyW, bodyH, bodyD), new THREE.MeshLambertMaterial({ color: bodyColor }));
+    body.position.set(x, floor, z);
+    body.rotation.y = yaw;
+    // Two tilted slabs read as a pitched roof from the air (same low-poly language as camps).
+    const roofMat = new THREE.MeshLambertMaterial({ color: roofColor });
+    const half = new THREE.BoxGeometry(roofW * 0.52, roofH, roofD);
+    half.translate(roofW * 0.22, roofH * 0.5, 0);
+    const left = new THREE.Mesh(half, roofMat);
+    const right = new THREE.Mesh(half.clone(), roofMat);
+    left.position.set(x, floor + bodyH - 0.15, z);
+    right.position.set(x, floor + bodyH - 0.15, z);
+    left.rotation.set(0, yaw, 0.42);
+    right.rotation.set(0, yaw, -0.42);
+    scene.add(plinth, body, left, right);
+  };
+
+  // Geology Hut (Trailside Museum) on solid ground just behind the rim.
+  placeBuilding(528, -2328, 0.18, 12, 5.4, 10, 0xb0a898, 13.4, 1.35, 11.2, 0x4a443c, 0x857e72);
+  // Gift shop / snack stand set back toward the plaza.
+  placeBuilding(555, -2365, -0.28, 18, 6.6, 12, 0x8a5a38, 19.5, 1.55, 13.2, 0x2a1c14, 0x8f877c);
+  // Small stone restroom / utility shed by parking.
+  placeBuilding(598, -2400, 0.12, 8.5, 3.8, 6.5, 0x968e82, 9.6, 1.1, 7.4, 0x403a34, 0x756e64);
+
+  // Terrain-hugging plaza / parking fills (flat boxes clip into the rim slope as giant wedges).
+  const pave = (cx: number, cz: number, halfW: number, halfD: number, yaw: number, color: number, lift: number) => {
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const nx = 7;
+    const nz = 5;
+    const pos: number[] = [];
+    const idx: number[] = [];
+    for (let iz = 0; iz <= nz; iz++) {
+      for (let ix = 0; ix <= nx; ix++) {
+        const lx = -halfW + (2 * halfW * ix) / nx;
+        const lz = -halfD + (2 * halfD * iz) / nz;
+        const x = cx + lx * c - lz * s;
+        const z = cz + lx * s + lz * c;
+        pos.push(x, seatY(x, z) + lift, z);
+        if (ix < nx && iz < nz) {
+          const a = iz * (nx + 1) + ix;
+          const b = a + 1;
+          const d0 = a + (nx + 1);
+          const e = d0 + 1;
+          idx.push(a, d0, b, b, d0, e);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    const mesh = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({
+        color,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      }),
+    );
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 2;
+    scene.add(mesh);
+  };
+  pave(555, -2358, 24, 16, -0.22, 0xa39888, 1.65);
+  pave(605, -2395, 34, 22, -0.28, 0x3f3c38, 1.7);
+
+  // Stone viewing terrace / amphitheater steps on solid plateau, facing the valley (-X).
+  const terraceMat = new THREE.MeshLambertMaterial({ color: 0x9a9184 });
+  const stepSpecs = [
+    { x: 522, z: -2335, w: 34, d: 9, yOff: 0.55 },
+    { x: 530, z: -2344, w: 38, d: 10, yOff: 1.05 },
+    { x: 538, z: -2352, w: 42, d: 11, yOff: 1.5 },
+  ];
+  for (const step of stepSpecs) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(step.w, 0.6, step.d), terraceMat);
+    mesh.position.set(step.x, seatY(step.x, step.z) + step.yOff, step.z);
+    mesh.rotation.y = -0.2;
+    scene.add(mesh);
+  }
+
+  // Low stone parapet along the rim overlook.
+  const railMat = new THREE.MeshLambertMaterial({ color: 0x756e64 });
+  const rimWalls: { x: number; z: number; w: number; d: number; yaw: number }[] = [
+    { x: 500, z: -2308, w: 16, d: 1.2, yaw: 0.5 },
+    { x: 508, z: -2322, w: 15, d: 1.2, yaw: 0.12 },
+    { x: 512, z: -2338, w: 18, d: 1.2, yaw: -0.22 },
+    { x: 508, z: -2352, w: 15, d: 1.2, yaw: -0.5 },
+    { x: 500, z: -2364, w: 13, d: 1.2, yaw: -0.85 },
+    { x: 528, z: -2315, w: 13, d: 1.1, yaw: 0.65 },
+  ];
+  for (const rim of rimWalls) {
+    const y = seatY(rim.x, rim.z);
+    const mesh = new THREE.Mesh(wall(rim.w, 1.55, rim.d), railMat);
+    mesh.position.set(rim.x, y + 0.6, rim.z);
+    mesh.rotation.y = rim.yaw;
+    scene.add(mesh);
+  }
+
+  // Glacier Point Road: south/west rim plateau into the parking turnaround.
+  // Waypoints follow the high ridge so gradePath does not bridge canyon dips.
+  const glacierPointRoad: { x: number; z: number }[] = [
+    { x: 2620, z: 520 },
+    { x: 2580, z: 400 },
+    { x: 2540, z: 280 },
+    { x: 2520, z: 160 },
+    { x: 2480, z: 60 },
+    { x: 2400, z: -20 },
+    { x: 2300, z: -100 },
+    { x: 2200, z: -180 },
+    { x: 2100, z: -280 },
+    { x: 2000, z: -400 },
+    { x: 1900, z: -540 },
+    { x: 1800, z: -680 },
+    { x: 1700, z: -840 },
+    { x: 1600, z: -1000 },
+    { x: 1500, z: -1160 },
+    { x: 1400, z: -1320 },
+    { x: 1300, z: -1480 },
+    { x: 1200, z: -1640 },
+    { x: 1100, z: -1800 },
+    { x: 1000, z: -1940 },
+    { x: 920, z: -2060 },
+    { x: 840, z: -2160 },
+    { x: 760, z: -2240 },
+    { x: 680, z: -2300 },
+    { x: 620, z: -2345 },
+    { x: 590, z: -2375 },
+    { x: 575, z: -2395 },
+  ];
+  // Open horseshoe turnaround (closed ribbon loops can twist and fill a giant triangle).
+  const busLoop: { x: number; z: number }[] = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = -Math.PI * 0.15 + (i / 20) * Math.PI * 1.3;
+    busLoop.push({ x: 612 + Math.cos(t) * 42, z: -2398 + Math.sin(t) * 30 });
+  }
+  layRibbon(scene, [glacierPointRoad, busLoop], 0x5c5852, 0x2e2c28, 8.5, 1.45, {
+    step: 12,
+    smooth: 2,
+    cross: 0.08,
+    grade: 0.9,
+    skirt: true,
+    deck: false,
+    clear: true,
+    center: true,
+  });
+
+  // Four Mile Trail: switchbacks from the valley floor (Swinging Bridge / Sentinel) up to Glacier Point.
+  const fourMileTrail: { x: number; z: number }[] = [
+    { x: 140, z: 220 },
+    { x: 200, z: 120 },
+    { x: 250, z: 20 },
+    { x: 300, z: -80 },
+    { x: 340, z: -200 },
+    { x: 300, z: -320 },
+    { x: 250, z: -420 },
+    { x: 300, z: -520 },
+    { x: 360, z: -600 },
+    { x: 420, z: -680 },
+    { x: 380, z: -780 },
+    { x: 340, z: -880 },
+    { x: 400, z: -980 },
+    { x: 460, z: -1080 },
+    { x: 420, z: -1180 },
+    { x: 480, z: -1280 },
+    { x: 540, z: -1360 },
+    { x: 500, z: -1460 },
+    { x: 460, z: -1560 },
+    { x: 520, z: -1660 },
+    { x: 580, z: -1740 },
+    { x: 540, z: -1840 },
+    { x: 500, z: -1940 },
+    { x: 480, z: -2040 },
+    { x: 500, z: -2140 },
+    { x: 520, z: -2240 },
+    { x: 505, z: -2320 },
+  ];
+  // Panorama Trail: Glacier Point east around Illilouette toward Nevada / Vernal / Happy Isles.
+  const panoramaTrail: { x: number; z: number }[] = [
+    { x: 510, z: -2340 },
+    { x: 560, z: -2480 },
+    { x: 620, z: -2620 },
+    { x: 700, z: -2780 },
+    { x: 780, z: -2920 },
+    { x: 880, z: -3080 },
+    { x: 980, z: -3220 },
+    { x: 1050, z: -3380 },
+    { x: 1000, z: -3550 },
+    { x: 920, z: -3720 },
+    { x: 840, z: -3900 },
+    { x: 760, z: -4080 },
+    { x: 680, z: -4250 },
+    { x: 620, z: -4450 },
+    { x: 580, z: -4650 },
+    { x: 620, z: -4850 },
+    { x: 720, z: -5050 },
+    { x: 850, z: -5250 },
+    { x: 980, z: -5450 },
+    { x: 1100, z: -5650 },
+    { x: 1180, z: -5800 },
+  ];
+  layRibbon(scene, [fourMileTrail, panoramaTrail], 0x9a7450, 0x5e4630, 3.8, 1.85, {
+    step: 16,
+    smooth: 1,
+    cross: 0.5,
+    grade: 0.85,
+    skirt: false,
+    deck: false,
+    clear: false,
+    center: false,
+  });
+}
+
 function softTex(): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = 64;
@@ -1347,6 +1609,7 @@ export async function createFlyover(
   });
   layBridges(scene);
   addCamps(scene);
+  addGlacierPoint(scene);
 
   const mistTex = softTex();
   const mistMat = new THREE.PointsMaterial({
